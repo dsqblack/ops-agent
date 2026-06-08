@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>运维智能问答</title>
+<style>
+/* ── 设计令牌（hermes-study bento 风格） ── */
+:root {
+  --bg: #0a0e17;
+  --card-bg: rgba(15, 23, 42, 0.6);
+  --card-border: rgba(255,255,255,0.06);
+  --border-hover: rgba(37,99,235,0.25);
+  --text: #e2e8f0;
+  --text-muted: #64748b;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --green: #22c55e;
+  --orange: #f59e0b;
+  --red: #ef4444;
+  --user-bubble: rgba(59,130,246,0.15);
+  --bot-bubble: rgba(15,23,42,0.4);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --font: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  --glow-blue: radial-gradient(ellipse at 20% 50%, rgba(37,99,235,0.12) 0%, transparent 50%);
+  --glow-purple: radial-gradient(ellipse at 80% 20%, rgba(147,51,234,0.08) 0%, transparent 50%);
+  --glow-cyan: radial-gradient(ellipse at 50% 80%, rgba(6,182,212,0.06) 0%, transparent 50%);
+}
+
+[data-theme="light"] {
+  --bg: #f3f5f8;
+  --card-bg: rgba(255,255,255,0.7);
+  --card-border: rgba(0,0,0,0.06);
+  --border-hover: rgba(37,99,235,0.2);
+  --text: #1e293b;
+  --text-muted: #94a3b8;
+  --user-bubble: rgba(59,130,246,0.1);
+  --bot-bubble: rgba(255,255,255,0.5);
+  --glow-blue: radial-gradient(ellipse at 20% 50%, rgba(37,99,235,0.06) 0%, transparent 50%);
+  --glow-purple: radial-gradient(ellipse at 80% 20%, rgba(147,51,234,0.04) 0%, transparent 50%);
+  --glow-cyan: radial-gradient(ellipse at 50% 80%, rgba(6,182,212,0.03) 0%, transparent 50%);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* 背景光晕 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: var(--glow-blue), var(--glow-purple), var(--glow-cyan);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* 点阵纹理 */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: radial-gradient(circle, rgba(255,255,255,0.03) 1px, transparent 1px);
+  background-size: 24px 24px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.layout {
+  position: relative;
+  z-index: 1;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 20px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Header ── */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+  padding: 16px 20px;
+  background: var(--card-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+}
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.header-icon {
+  width: 36px;
+  height: 36px;
+  background: var(--accent);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+.header h1 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+}
+.header-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.header-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.theme-btn {
+  background: none;
+  border: 1px solid var(--card-border);
+  color: var(--text-muted);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  transition: all 0.2s;
+}
+.theme-btn:hover {
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+.kb-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  background: transparent;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.kb-btn:hover {
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+
+/* ── 对话区域 ── */
+.chat-area {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  scroll-behavior: smooth;
+}
+.chat-area::-webkit-scrollbar {
+  width: 4px;
+}
+.chat-area::-webkit-scrollbar-thumb {
+  background: var(--card-border);
+  border-radius: 2px;
+}
+.chat-area::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 空状态 */
+.empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  text-align: center;
+}
+.empty-icon {
+  font-size: 56px;
+  margin-bottom: 16px;
+  opacity: 0.4;
+}
+.empty-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.empty-sub {
+  font-size: 14px;
+  color: var(--text-muted);
+  max-width: 400px;
+  line-height: 1.6;
+}
+
+/* 示例问题 */
+.example-questions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 20px;
+}
+.example-q {
+  padding: 8px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  font-size: 13px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.2s;
+  background: var(--card-bg);
+}
+.example-q:hover {
+  border-color: var(--border-hover);
+  color: var(--text);
+  background: rgba(59,130,246,0.08);
+}
+
+/* ── 消息气泡 ── */
+.message {
+  display: flex;
+  gap: 10px;
+  animation: fadeIn 0.3s ease;
+}
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.message.user {
+  flex-direction: row-reverse;
+}
+.msg-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+}
+.message.user .msg-avatar {
+  background: var(--accent);
+  color: white;
+  border: none;
+}
+.msg-content {
+  max-width: 80%;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  line-height: 1.6;
+  font-size: 14px;
+}
+.message.user .msg-content {
+  background: var(--user-bubble);
+  border: 1px solid rgba(59,130,246,0.15);
+  border-bottom-right-radius: 4px;
+}
+.message.bot .msg-content {
+  background: var(--bot-bubble);
+  border: 1px solid var(--card-border);
+  backdrop-filter: blur(8px);
+  border-bottom-left-radius: 4px;
+}
+
+/* 机器人消息中的结构化内容 */
+.msg-content .section {
+  margin-bottom: 12px;
+}
+.msg-content .section:last-child {
+  margin-bottom: 0;
+}
+.msg-content .section-title {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.msg-content .cause-item {
+  padding: 4px 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.msg-content .cause-rank {
+  background: var(--card-border);
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.msg-content .diagnosis-step {
+  padding: 4px 0;
+  display: flex;
+  gap: 6px;
+}
+.msg-content .step-num {
+  color: var(--accent);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.msg-content .solution-item {
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  background: rgba(34,197,94,0.06);
+  border-left: 2px solid var(--green);
+  border-radius: 4px;
+  font-size: 13px;
+}
+.msg-content .reference-note {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding-top: 8px;
+  border-top: 1px solid var(--card-border);
+  margin-top: 8px;
+}
+.msg-content code {
+  background: rgba(0,0,0,0.2);
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 12px;
+}
+.msg-content pre {
+  background: rgba(0,0,0,0.3);
+  padding: 10px 12px;
+  border-radius: 6px;
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 6px 0;
+}
+.msg-content strong {
+  color: var(--text);
+}
+
+/* 思考中 */
+.typing-indicator {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+}
+.typing-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--text-muted);
+  border-radius: 50%;
+  animation: typing 1.4s infinite ease-in-out;
+}
+.typing-dot:nth-child(2) { animation-delay: 0.2s; }
+.typing-dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes typing {
+  0%, 60%, 100% { opacity: 0.3; transform: scale(0.8); }
+  30% { opacity: 1; transform: scale(1); }
+}
+
+/* ── 输入区域 ── */
+.input-area {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: var(--card-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: border-color 0.2s;
+}
+.input-area:focus-within {
+  border-color: var(--border-hover);
+}
+.input-area textarea {
+  flex: 1;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+  resize: none;
+  line-height: 1.5;
+  max-height: 120px;
+  min-height: 24px;
+}
+.input-area textarea::placeholder {
+  color: var(--text-muted);
+}
+.send-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: none;
+  color: white;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+  transition: all 0.2s;
+}
+.send-btn:hover {
+  background: var(--accent-hover);
+  transform: scale(1.05);
+}
+.send-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+}
+.send-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ── Footer ── */
+.footer-info {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 8px;
+}
+
+/* ── 知识库面板 ── */
+.kb-panel {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0,0,0,0.5);
+  backdrop-filter: blur(4px);
+  align-items: center;
+  justify-content: center;
+}
+.kb-panel.open {
+  display: flex;
+}
+.kb-panel-inner {
+  width: 90%;
+  max-width: 700px;
+  max-height: 80vh;
+  background: var(--bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.kb-panel-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--card-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.kb-panel-header h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.kb-close {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 20px;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.kb-close:hover {
+  background: var(--card-border);
+  color: var(--text);
+}
+.kb-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+.kb-item {
+  padding: 10px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.kb-item:hover {
+  border-color: var(--border-hover);
+}
+.kb-item-title {
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+.kb-item-meta {
+  display: flex;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.kb-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--card-border);
+  font-size: 10px;
+}
+.kb-panel-footer {
+  padding: 10px 20px;
+  border-top: 1px solid var(--card-border);
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <div class="header-icon">🤖</div>
+      <div>
+        <h1>运维智能问答</h1>
+        <div class="header-sub">基于知识库的电信运维助手</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="kb-btn" onclick="toggleKbPanel()" title="查看知识库">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 016.5 2H20v20H6.5a2.5 2.5 0 010-5H20"/></svg>
+        知识库
+      </button>
+      <button class="kb-btn" onclick="rebuildKb()" title="重新解析知识库文档并重建向量" id="rebuildBtn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
+        重建
+      </button>
+      <button class="theme-btn" onclick="toggleTheme()" title="切换主题">
+        <span id="themeIcon">🌙</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Chat Area -->
+  <div class="chat-area" id="chatArea">
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon">🔍</div>
+      <div class="empty-title">有什么运维问题需要帮忙？</div>
+      <div class="empty-sub">输入你的问题，Agent 会基于知识库分析可能原因并提供排查方案</div>
+      <div class="example-questions">
+        <span class="example-q" onclick="askExample(this)">资费退订报错 user does not have account</span>
+        <span class="example-q" onclick="askExample(this)">1055销户报错：查询用户信息失败</span>
+        <span class="example-q" onclick="askExample(this)">添加成员报错：插入数据库失败</span>
+        <span class="example-q" onclick="askExample(this)">宽带预销查找到多条数据</span>
+        <span class="example-q" onclick="askExample(this)">家庭业务冲正报错 begin -1</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input Area -->
+  <div class="input-area">
+    <textarea id="inputBox" rows="1" placeholder="描述你的运维问题..." onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+    <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+    </button>
+  </div>
+
+  <div class="footer-info">
+    基于 DeepSeek · 知识库共 <span id="kbCount">-</span> 条
+  </div>
+</div>
+
+<!-- Knowledge Base Panel -->
+<div class="kb-panel" id="kbPanel">
+  <div class="kb-panel-inner">
+    <div class="kb-panel-header">
+      <h2>📚 知识库</h2>
+      <button class="kb-close" onclick="toggleKbPanel()">✕</button>
+    </div>
+    <div class="kb-list" id="kbList">
+      <div style="text-align:center;padding:40px;color:var(--text-muted)">加载中...</div>
+    </div>
+    <div class="kb-panel-footer" style="display:flex;align-items:center;justify-content:space-between;">
+      <span id="kbPanelCount">共 0 条记录</span>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <a class="kb-btn" href="/api/doc/运维知识库_向量数据库版.txt" target="_blank" style="text-decoration:none;font-size:12px;">
+          📄 知识库文档
+        </a>
+        <a class="kb-btn" href="/api/doc/运维相关.xlsx" target="_blank" style="text-decoration:none;font-size:12px;">
+          📊 原始表格
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── 配置 ──
+const API_BASE = window.location.origin;
+
+// ── 状态 ──
+let chatHistory = [];
+let isLoading = false;
+let theme = localStorage.getItem('ops-theme') || 'dark';
+
+// ── 初始化 ──
+document.addEventListener('DOMContentLoaded', () => {
+  document.documentElement.setAttribute('data-theme', theme);
+  document.getElementById('themeIcon').textContent = theme === 'dark' ? '🌙' : '☀️';
+  loadKbCount();
+});
+
+// ── 主题 ──
+function toggleTheme() {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('ops-theme', theme);
+  document.getElementById('themeIcon').textContent = theme === 'dark' ? '🌙' : '☀️';
+}
+
+// ── API ──
+async function loadKbCount() {
+  try {
+    const res = await fetch(`${API_BASE}/api/knowledge/count`);
+    const data = await res.json();
+    document.getElementById('kbCount').textContent = data.total || 0;
+  } catch(e) {}
+}
+
+async function searchKb(question) {
+  const res = await fetch(`${API_BASE}/api/chat/search`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({question, history: []})
+  });
+  return res.json();
+}
+
+async function askQuestion(question, history) {
+  const res = await fetch(`${API_BASE}/api/chat`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({question, history})
+  });
+  return res.json();
+}
+
+// ── 消息发送 ──
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+function autoResize(textarea) {
+  textarea.style.height = 'auto';
+  textarea.style.height = textarea.scrollHeight + 'px';
+}
+
+function askExample(el) {
+  document.getElementById('inputBox').value = el.textContent;
+  sendMessage();
+}
+
+async function sendMessage() {
+  const input = document.getElementById('inputBox');
+  const text = input.value.trim();
+  if (!text || isLoading) return;
+
+  input.value = '';
+  input.style.height = 'auto';
+  hideEmptyState();
+
+  // Add user message
+  appendMessage('user', text);
+  chatHistory.push({role: 'user', content: text});
+
+  // Show typing
+  const typingEl = appendTyping();
+
+  isLoading = true;
+  document.getElementById('sendBtn').disabled = true;
+
+  try {
+    const data = await askQuestion(text, chatHistory.slice(-6));
+
+    // Remove typing
+    typingEl.remove();
+
+    // Add bot response
+    const formatted = formatBotResponse(data);
+    appendHTML('bot', formatted);
+
+    chatHistory.push({role: 'assistant', content: data.answer || data.raw_answer || ''});
+  } catch (err) {
+    typingEl.remove();
+    appendMessage('bot', `❌ 请求失败: ${err.message}。请检查后端是否启动。`);
+  } finally {
+    isLoading = false;
+    document.getElementById('sendBtn').disabled = false;
+    scrollToBottom();
+  }
+}
+
+// ── 渲染 ──
+function hideEmptyState() {
+  const empty = document.getElementById('emptyState');
+  if (empty) empty.remove();
+}
+
+function appendMessage(role, text) {
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = `message ${role}`;
+  const avatar = role === 'user' ? '👤' : '🤖';
+  div.innerHTML = `
+    <div class="msg-avatar">${avatar}</div>
+    <div class="msg-content">${escapeHtml(text)}</div>
+  `;
+  area.appendChild(div);
+  scrollToBottom();
+}
+
+function appendHTML(role, html) {
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = `message ${role}`;
+  const avatar = role === 'user' ? '👤' : '🤖';
+  div.innerHTML = `
+    <div class="msg-avatar">${avatar}</div>
+    <div class="msg-content">${html}</div>
+  `;
+  area.appendChild(div);
+  scrollToBottom();
+}
+
+function appendTyping() {
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = 'message bot';
+  div.innerHTML = `
+    <div class="msg-avatar">🤖</div>
+    <div class="msg-content">
+      <div class="typing-indicator">
+        <span class="typing-dot"></span>
+        <span class="typing-dot"></span>
+        <span class="typing-dot"></span>
+      </div>
+    </div>
+  `;
+  area.appendChild(div);
+  scrollToBottom();
+  return div;
+}
+
+function formatBotResponse(data) {
+  const causes = data.possible_causes || [];
+  const steps = data.diagnosis_steps || [];
+  const solutions = data.solutions || [];
+  const refs = data.references || [];
+
+  // 如果有结构化数据
+  if (causes.length > 0 || steps.length > 0 || solutions.length > 0) {
+    let html = '';
+
+    // 可能原因
+    if (causes.length > 0) {
+      html += `<div class="section"><div class="section-title">🎯 可能原因</div>`;
+      causes.forEach(c => {
+        const conf = c.confidence === 'high' ? '⬆高' : c.confidence === 'low' ? '⬇低' : '⬆中';
+        html += `<div class="cause-item"><span class="cause-rank">#${c.rank}</span> ${escapeHtml(c.cause)} <span style="font-size:11px;color:var(--text-muted)">(${conf})</span></div>`;
+      });
+      html += `</div>`;
+    }
+
+    // 排查步骤
+    if (steps.length > 0) {
+      html += `<div class="section"><div class="section-title">🔧 排查步骤</div>`;
+      steps.forEach(s => {
+        html += `<div class="diagnosis-step"><span class="step-num">${s.step}.</span> ${escapeHtml(s.description)}</div>`;
+      });
+      html += `</div>`;
+    }
+
+    // 解决方案
+    if (solutions.length > 0) {
+      html += `<div class="section"><div class="section-title">✅ 解决方案</div>`;
+      solutions.forEach(sol => {
+        html += `<div class="solution-item"><strong>${escapeHtml(sol.cause)}</strong>: ${escapeHtml(sol.action)}</div>`;
+      });
+      html += `</div>`;
+    }
+
+    // 参考
+    if (refs.length > 0) {
+      html += `<div class="section"><div class="reference-note">📎 参考: ${refs.map(r => escapeHtml(r)).join('、')}</div></div>`;
+    }
+
+    return html;
+  }
+
+  // 纯文本回答（FAQ等）
+  return renderMarkdown(data.answer || data.raw_answer || '');
+}
+
+function renderMarkdown(text) {
+  if (!text) return '';
+  let html = escapeHtml(text);
+  // 代码块
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
+  // 行内代码
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // 加粗
+  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+  // 换行
+  html = html.replace(/\n/g, '<br>');
+  return html;
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+function scrollToBottom() {
+  const area = document.getElementById('chatArea');
+  setTimeout(() => { area.scrollTop = area.scrollHeight; }, 50);
+}
+
+// ── 知识库面板 ──
+async function toggleKbPanel() {
+  const panel = document.getElementById('kbPanel');
+  if (panel.classList.contains('open')) {
+    panel.classList.remove('open');
+    return;
+  }
+  panel.classList.add('open');
+
+  const list = document.getElementById('kbList');
+  list.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">加载中...</div>';
+
+  try {
+    const res = await fetch(`${API_BASE}/api/knowledge/list?limit=100`);
+    const data = await res.json();
+    const items = data.items || [];
+
+    document.getElementById('kbPanelCount').textContent = `共 ${data.total || 0} 条记录`;
+
+    if (items.length === 0) {
+      list.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">知识库为空</div>';
+      return;
+    }
+
+    let html = '';
+    items.forEach(item => {
+      const typeLabel = item.doc_type === '故障处理记录' ? '🔧' : '❓';
+      html += `<div class="kb-item" onclick='fillQuestion("${escapeHtml(item.title).replace(/"/g, '&quot;')}")'>
+        <div class="kb-item-title">${typeLabel} ${escapeHtml(item.title)}</div>
+        <div class="kb-item-meta">
+          <span class="kb-badge">${escapeHtml(item.category)}</span>
+          <span class="kb-badge">${escapeHtml(item.doc_type)}</span>
+          ${item.module_code ? `<span class="kb-badge">${escapeHtml(item.module_code)}</span>` : ''}
+        </div>
+      </div>`;
+    });
+    list.innerHTML = html;
+  } catch(e) {
+    list.innerHTML = `<div style="text-align:center;padding:40px;color:var(--red)">加载失败: ${e.message}</div>`;
+  }
+}
+
+function fillQuestion(text) {
+  document.getElementById('kbPanel').classList.remove('open');
+  document.getElementById('inputBox').value = text;
+}
+
+// ── 重建知识库 ──
+async function rebuildKb() {
+  if (!confirm('确定要重新导入知识库？\n这将清空现有数据并重新解析 MD 文档，耗时约 1-2 分钟。')) return;
+
+  const btn = document.getElementById('rebuildBtn');
+  btn.disabled = true;
+  btn.innerHTML = '⏳ 重建中...';
+
+  try {
+    const res = await fetch(`${API_BASE}/api/knowledge/rebuild?full_reset=true`, { method: 'POST' });
+    const data = await res.json();
+
+    if (data.success) {
+      alert(`✅ 重建完成!\n总条目: ${data.total} (故障 ${data.incidents} + FAQ ${data.faqs})\n耗时: ${data.elapsed}s\n来源: ${data.doc}`);
+      document.getElementById('kbCount').textContent = data.total;
+    } else {
+      alert(`❌ 重建失败: ${data.error}`);
+    }
+  } catch (e) {
+    alert(`❌ 请求失败: ${e.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg> 重建`;
+  }
+}
+</script>
+</body>
+</html>
